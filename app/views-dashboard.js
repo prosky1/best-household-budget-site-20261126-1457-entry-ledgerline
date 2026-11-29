@@ -10,10 +10,12 @@ import {
   currentBalance,
   getState,
   goalsSummary,
+  monthPace,
   monthTotals,
+  overBudgetAlerts,
   sixMonthTrend,
 } from "./store.js";
-import { incomeVsSpendingChart } from "./svg-charts.js";
+import { categoryDonutChart, incomeVsSpendingChart } from "./svg-charts.js";
 
 function esc(text) {
   return String(text)
@@ -34,7 +36,13 @@ export function renderDashboard(root) {
   const goals = getState().goals;
   const goalSum = goalsSummary();
   const overCount = budgets.filter((b) => b.over).length;
+  const alerts = overBudgetAlerts(month);
+  const pace = monthPace(month, 26);
+  const dueTotal = due.reduce((s, b) => s + b.amount, 0);
   const savingsRate = totals.income > 0 ? (totals.net / totals.income) * 100 : 0;
+  const donutRows = Object.entries(spend)
+    .filter(([id, v]) => id !== "income" && v > 0)
+    .map(([id, v]) => ({ label: id === "savings" ? "Savings transfer" : id[0].toUpperCase() + id.slice(1), value: v }));
 
   const topSpend = Object.entries(spend)
     .filter(([id, v]) => id !== "income" && v > 0)
@@ -58,6 +66,16 @@ export function renderDashboard(root) {
       <p class="lede">${esc(HOUSEHOLD.members)} — the books for ${esc(HOUSEHOLD.currentMonthLabel)}, to 26 November.</p>
       <div class="head-side"><a class="btn" href="#/transactions" style="display:inline-block;text-decoration:none">Add a transaction</a></div>
     </div>
+
+    ${alerts.length || due.length ? `
+    <div class="alert-banner" role="alert">
+      <p class="alert-title">Needs attention before month-end</p>
+      <ul>
+        ${alerts.map((b) => `<li><a href="#/budgets">${esc(b.label)}</a> is at ${formatPercent(b.usedPct, 0)} of its ${formatMoney(b.budget)} budget${b.over ? ` — over by ${formatMoney(-b.variance)}` : ""}.</li>`).join("")}
+        ${due.length ? `<li>${formatMoney(dueTotal)} of bills still due: ${due.map((b) => esc(b.name) + " (" + formatDate(HOUSEHOLD.currentMonth + "-" + String(b.dueDay).padStart(2, "0")) + ")").join("; ")}. See <a href="#/bills">Bills</a>.</li>` : ""}
+        <li>At the current pace (${formatMoney(pace.perDay)} a day through the 26th), November spending projects to ${formatMoney(pace.projectedSpend)} and a month net of ${formatMoney(pace.projectedNet)}.</li>
+      </ul>
+    </div>` : ""}
 
     <div class="kpi-strip" role="group" aria-label="Key figures for ${esc(HOUSEHOLD.currentMonthLabel)}">
       <div class="kpi">
@@ -103,6 +121,12 @@ export function renderDashboard(root) {
         </div>
       </section>
     </div>
+
+    <section class="block" aria-labelledby="dash-donut">
+      <h2 class="section-title" id="dash-donut">Where November's money went <span class="section-note">Share of ${formatMoney(totals.expenses)} spending</span></h2>
+      ${categoryDonutChart(donutRows, "Donut chart of November spending share by category", formatMoney(totals.expenses))}
+      <p class="chart-caption">Housing and groceries together take over two-fifths of the month. Category detail, budgets and the October comparison are on the <a href="#/reports">Reports</a> page.</p>
+    </section>
 
     <div class="grid-2">
       <section class="block" aria-labelledby="dash-budgets">

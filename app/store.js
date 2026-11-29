@@ -211,6 +211,68 @@ export function billsDueSoon() {
     .sort((a, b) => a.dueDay - b.dueDay);
 }
 
+// Spending total for each day of the month that has entries (income excluded).
+export function dailySpend(monthKey) {
+  const byDay = new Map();
+  for (const row of monthTransactions(monthKey)) {
+    if (row.amount >= 0) continue;
+    const day = Number(row.date.slice(8, 10));
+    byDay.set(day, round2((byDay.get(day) || 0) + -row.amount));
+  }
+  const [year, month] = monthKey.split("-").map(Number);
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const out = [];
+  for (let day = 1; day <= daysInMonth; day++) {
+    out.push({ day, label: day + " " + HOUSEHOLD.currentMonthLabel, total: byDay.get(day) || 0 });
+  }
+  return out;
+}
+
+// Month-end projection at the current daily pace, for the dashboard.
+export function monthPace(monthKey, throughDay) {
+  const rows = monthTransactions(monthKey).filter((t) => Number(t.date.slice(8, 10)) <= throughDay);
+  const spent = round2(rows.filter((t) => t.amount < 0).reduce((s, t) => s + -t.amount, 0));
+  const income = round2(rows.filter((t) => t.amount >= 0).reduce((s, t) => s + t.amount, 0));
+  const [year, month] = monthKey.split("-").map(Number);
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const perDay = throughDay > 0 ? spent / throughDay : 0;
+  const projectedSpend = round2(perDay * daysInMonth);
+  return { spent, income, perDay: round2(perDay), projectedSpend, projectedNet: round2(income - projectedSpend), daysInMonth, throughDay };
+}
+
+// Categories over budget (or past 90% with days left), worst first.
+export function overBudgetAlerts(monthKey) {
+  return budgetRows(monthKey)
+    .filter((b) => b.over || b.usedPct >= 90)
+    .sort((a, b) => b.usedPct - a.usedPct);
+}
+
+// How long a goal takes at a given monthly contribution, and the date it lands.
+export function savingsProjection(goal, monthlyAmount) {
+  const remaining = round2(goal.target - goal.saved);
+  const monthly = Number(monthlyAmount);
+  if (!Number.isFinite(monthly) || monthly <= 0) return null;
+  if (remaining <= 0) return { remaining: 0, months: 0, finishLabel: "Already funded", onTime: true };
+  const months = Math.ceil(remaining / monthly);
+  const [cy, cm] = HOUSEHOLD.currentMonth.split("-").map(Number);
+  const finish = new Date(cy, cm - 1 + months, 1);
+  const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const finishLabel = monthNames[finish.getMonth()] + " " + finish.getFullYear();
+  const [ty, tm] = goal.targetDate.split("-").map(Number);
+  const onTime = finish.getFullYear() * 12 + finish.getMonth() <= ty * 12 + (tm - 1);
+  return { remaining, months, finishLabel, onTime };
+}
+
+// The visible ledger rows as CSV text, for the export button.
+export function transactionsCsv(rows) {
+  const cell = (v) => '"' + String(v).replaceAll('"', '""') + '"';
+  const lines = ["Date,Description,Category,Amount,Balance after"];
+  for (const r of rows) {
+    lines.push([r.date, cell(r.description), cell(r.category), r.amount.toFixed(2), (r.balanceAfter ?? "").toString()].join(","));
+  }
+  return lines.join("\n");
+}
+
 export function goalsSummary() {
   const target = state.goals.reduce((s, g) => s + g.target, 0);
   const saved = state.goals.reduce((s, g) => s + g.saved, 0);

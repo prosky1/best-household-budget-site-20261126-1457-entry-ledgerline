@@ -119,6 +119,74 @@ export function categoryBarsChart(rows, title) {
   return out;
 }
 
+// Donut of one month's spending share by category. `rows` is
+// [{label, value}] largest first; the centre carries the total.
+export function categoryDonutChart(rows, title, totalText) {
+  const data = [...rows].filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
+  const total = data.reduce((s, r) => s + r.value, 0) || 1;
+  const shades = ["#111111", "#0b3dcc", "#4d4d4d", "#7aa2ff", "#8a8a8a", "#3d5a99", "#b9b9b9", "#20304d", "#d8d8d8", "#5b7fc4", "#2e2e2e", "#9db9f2"];
+  const cx = 150;
+  const cy = 150;
+  const rOuter = 128;
+  const rInner = 78;
+  let angle = -Math.PI / 2;
+  let out = `<svg class="chart donut" viewBox="0 0 520 300" role="img" aria-label="${esc(title)}">`;
+  data.forEach((r, i) => {
+    const sweep = (r.value / total) * Math.PI * 2;
+    const a0 = angle;
+    const a1 = angle + sweep;
+    angle = a1;
+    const large = sweep > Math.PI ? 1 : 0;
+    const p = (rad, a) => (cx + rad * Math.cos(a)).toFixed(1) + "," + (cy + rad * Math.sin(a)).toFixed(1);
+    if (data.length === 1) {
+      out += `<circle cx="${cx}" cy="${cy}" r="${(rOuter + rInner) / 2}" fill="none" stroke="${shades[0]}" stroke-width="${rOuter - rInner}"/>`;
+      return;
+    }
+    out += `<path d="M ${p(rOuter, a0)} A ${rOuter} ${rOuter} 0 ${large} 1 ${p(rOuter, a1)} L ${p(rInner, a1)} A ${rInner} ${rInner} 0 ${large} 0 ${p(rInner, a0)} Z" fill="${shades[i % shades.length]}" stroke="#ffffff" stroke-width="1.5"><title>${esc(r.label)} ${esc(shortMoney(r.value))} (${((r.value / total) * 100).toFixed(1)}%)</title></path>`;
+  });
+  out += `<text x="${cx}" y="${cy - 6}" font-size="15" font-weight="bold" text-anchor="middle" fill="${INK}">${esc(totalText)}</text>`;
+  out += `<text x="${cx}" y="${cy + 14}" font-size="10" text-anchor="middle" fill="${INK}">total spending</text>`;
+  data.slice(0, 8).forEach((r, i) => {
+    const yTop = 34 + i * 32;
+    out += `<rect x="310" y="${yTop}" width="12" height="12" fill="${shades[i % shades.length]}"/>`;
+    out += `<text x="330" y="${yTop + 11}" font-size="11.5" fill="${INK}">${esc(r.label)} — ${esc(shortMoney(r.value))} (${((r.value / total) * 100).toFixed(1)}%)</text>`;
+  });
+  out += "</svg>";
+  return out;
+}
+
+// Daily spending bars for one month: `days` is [{day, total}] in date order.
+export function dailySpendingChart(days, title) {
+  const width = 640;
+  const height = 220;
+  const padL = 52;
+  const padR = 10;
+  const padT = 16;
+  const padB = 30;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+  const max = Math.max(...days.map((d) => d.total), 1) * 1.12;
+  const slotW = plotW / days.length;
+  const barW = Math.max(4, slotW * 0.68);
+  const y = (v) => padT + plotH - (v / max) * plotH;
+  let out = `<svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(title)}">`;
+  for (let i = 0; i <= 3; i++) {
+    const v = (max / 3) * i;
+    const yy = y(v);
+    out += `<line x1="${padL}" y1="${yy}" x2="${width - padR}" y2="${yy}" stroke="${i === 0 ? INK : HAIRLINE}" stroke-width="1"/>`;
+    out += `<text x="${padL - 6}" y="${yy + 4}" font-size="10" text-anchor="end" fill="${INK}">${esc(shortMoney(v))}</text>`;
+  }
+  days.forEach((d, i) => {
+    const x = padL + slotW * i + (slotW - barW) / 2;
+    out += `<rect x="${x.toFixed(1)}" y="${y(d.total)}" width="${barW.toFixed(1)}" height="${(padT + plotH - y(d.total)).toFixed(1)}" fill="${d.total >= max / 1.12 * 0.85 ? BAD : INK}"><title>${esc(d.label)} spending ${esc(shortMoney(d.total))}</title></rect>`;
+    if (i % 2 === 0 || i === days.length - 1) {
+      out += `<text x="${(x + barW / 2).toFixed(1)}" y="${height - 10}" font-size="9.5" text-anchor="middle" fill="${INK}">${d.day}</text>`;
+    }
+  });
+  out += "</svg>";
+  return out;
+}
+
 // Small two-bar comparison for one category: previous month (grey) vs current.
 export function miniCompareBar(previous, current) {
   const max = Math.max(previous, current, 1);

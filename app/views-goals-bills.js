@@ -3,7 +3,7 @@
 
 import { HOUSEHOLD, categoryLabel } from "./ledger-data.js";
 import { formatDate, formatMoney, formatPercent } from "./money-format.js";
-import { addGoalContribution, getState, goalsSummary, toggleBillPaid } from "./store.js";
+import { addGoalContribution, getState, goalsSummary, savingsProjection, toggleBillPaid } from "./store.js";
 
 function esc(text) {
   return String(text)
@@ -14,6 +14,7 @@ function esc(text) {
 }
 
 let goalsNotice = "";
+const simState = { goalId: "goal-emergency", monthly: 650 };
 
 export function renderGoals(root) {
   const { goals } = getState();
@@ -53,6 +54,27 @@ export function renderGoals(root) {
       }).join("")}
     </div>
 
+    <section class="block simulator" aria-labelledby="goals-sim" style="margin-top:2rem">
+      <h2 class="section-title" id="goals-sim">Savings simulator <span class="section-note">Try a monthly amount — the finish date follows at once</span></h2>
+      <div class="sim-controls">
+        <div class="field">
+          <label for="sim-goal">Goal</label>
+          <select id="sim-goal">
+            ${goals.map((g) => `<option value="${g.id}" ${simState.goalId === g.id ? "selected" : ""}>${esc(g.name)}</option>`).join("")}
+          </select>
+        </div>
+        <div class="field">
+          <label for="sim-monthly">Save per month ($)</label>
+          <input id="sim-monthly" type="number" min="1" step="10" value="${simState.monthly}">
+        </div>
+        <div class="field">
+          <label for="sim-range">Adjust</label>
+          <input id="sim-range" type="range" min="25" max="1500" step="25" value="${simState.monthly}" aria-label="Monthly saving amount slider">
+        </div>
+      </div>
+      <div id="sim-result" aria-live="polite"></div>
+    </section>
+
     <section class="block" aria-labelledby="goals-plan" style="margin-top:2rem">
       <h2 class="section-title" id="goals-plan">How the $900 monthly transfer is split</h2>
       <div class="table-scroll">
@@ -66,6 +88,26 @@ export function renderGoals(root) {
       </div>
       <p class="small muted">November's transfers: $650 to the emergency fund and $250 to the Kyoto fund. The kitchen pot restarts in January, once the holiday is fully funded.</p>
     </section>`;
+
+  const simResult = root.querySelector("#sim-result");
+  const renderSim = () => {
+    const goal = goals.find((g) => g.id === simState.goalId) || goals[0];
+    const proj = savingsProjection(goal, simState.monthly);
+    if (!proj) {
+      simResult.innerHTML = `<p class="small muted">Enter a monthly amount above zero to see the projection.</p>`;
+      return;
+    }
+    simResult.innerHTML = `
+      <p class="sim-verdict">At <strong>${formatMoney(simState.monthly)} a month</strong>, <strong>${esc(goal.name)}</strong> (${formatMoney(proj.remaining)} still to save) is fully funded in <strong>${proj.months} month${proj.months === 1 ? "" : "s"}</strong> — <strong>${esc(proj.finishLabel)}</strong>.
+      ${proj.months === 0 ? "This goal is already funded." : proj.onTime ? `That beats the ${formatDate(goal.targetDate)} target date.` : `That misses the ${formatDate(goal.targetDate)} target date — try a larger monthly amount.`}</p>`;
+  };
+  const simGoal = root.querySelector("#sim-goal");
+  const simMonthly = root.querySelector("#sim-monthly");
+  const simRange = root.querySelector("#sim-range");
+  simGoal.addEventListener("change", () => { simState.goalId = simGoal.value; renderSim(); });
+  simMonthly.addEventListener("input", () => { simState.monthly = Number(simMonthly.value) || 0; simRange.value = simMonthly.value; renderSim(); });
+  simRange.addEventListener("input", () => { simState.monthly = Number(simRange.value) || 0; simMonthly.value = simRange.value; renderSim(); });
+  renderSim();
 
   root.querySelectorAll("[data-goal-form]").forEach((form) => {
     form.addEventListener("submit", (event) => {

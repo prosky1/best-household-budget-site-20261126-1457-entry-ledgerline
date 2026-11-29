@@ -5,7 +5,7 @@
 
 import { CATEGORIES, HOUSEHOLD, categoryLabel } from "./ledger-data.js";
 import { formatDate, formatMoney } from "./money-format.js";
-import { addTransaction, deleteTransaction, monthTotals, runningBalance } from "./store.js";
+import { addTransaction, deleteTransaction, monthTotals, runningBalance, transactionsCsv } from "./store.js";
 
 function esc(text) {
   return String(text)
@@ -15,7 +15,7 @@ function esc(text) {
     .replaceAll('"', "&quot;");
 }
 
-const viewState = { category: "all", search: "", sortKey: "date", sortDir: 1, notice: "" };
+const viewState = { category: "all", kind: "all", search: "", sortKey: "date", sortDir: 1, notice: "" };
 
 function sortedRows(rows) {
   const key = viewState.sortKey;
@@ -42,6 +42,8 @@ export function renderTransactions(root) {
   const totals = monthTotals(month);
   let rows = runningBalance(month);
   if (viewState.category !== "all") rows = rows.filter((r) => r.category === viewState.category);
+  if (viewState.kind === "income") rows = rows.filter((r) => r.amount >= 0);
+  if (viewState.kind === "spending") rows = rows.filter((r) => r.amount < 0);
   if (viewState.search) {
     const q = viewState.search.toLowerCase();
     rows = rows.filter((r) => r.description.toLowerCase().includes(q));
@@ -92,11 +94,20 @@ export function renderTransactions(root) {
         </select>
       </div>
       <div class="field">
+        <label for="filter-kind">Type</label>
+        <select id="filter-kind">
+          <option value="all" ${viewState.kind === "all" ? "selected" : ""}>Income + spending</option>
+          <option value="income" ${viewState.kind === "income" ? "selected" : ""}>Income only</option>
+          <option value="spending" ${viewState.kind === "spending" ? "selected" : ""}>Spending only</option>
+        </select>
+      </div>
+      <div class="field">
         <label for="filter-search">Search descriptions</label>
         <input id="filter-search" type="search" value="${esc(viewState.search)}" placeholder="e.g. groceries">
       </div>
       <div class="spacer"></div>
       <p class="small muted" style="margin:0">Showing ${rows.length} of ${totals.count} · shown total ${formatMoney(shownTotal)}</p>
+      <button class="btn quiet" type="button" id="export-csv">Export shown rows (CSV)</button>
     </div>
 
     <div class="table-scroll">
@@ -154,6 +165,23 @@ export function renderTransactions(root) {
 
   root.querySelector("#filter-cat").addEventListener("change", (event) => {
     viewState.category = event.target.value;
+    renderTransactions(root);
+  });
+  root.querySelector("#filter-kind").addEventListener("change", (event) => {
+    viewState.kind = event.target.value;
+    renderTransactions(root);
+  });
+  root.querySelector("#export-csv").addEventListener("click", () => {
+    const blob = new Blob([transactionsCsv(rows)], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "ledgerline-november-2026.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    viewState.notice = `Exported ${rows.length} shown rows to ledgerline-november-2026.csv.`;
     renderTransactions(root);
   });
   root.querySelector("#filter-search").addEventListener("input", (event) => {

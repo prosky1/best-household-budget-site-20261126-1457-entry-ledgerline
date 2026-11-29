@@ -7,11 +7,12 @@ import { formatMoney, formatPercent } from "./money-format.js";
 import {
   budgetRows,
   categorySpend,
+  dailySpend,
   monthOverMonth,
   monthTotals,
   sixMonthTrend,
 } from "./store.js";
-import { categoryBarsChart, incomeVsSpendingChart, miniCompareBar, netTrendChart } from "./svg-charts.js";
+import { categoryBarsChart, categoryDonutChart, dailySpendingChart, incomeVsSpendingChart, miniCompareBar, netTrendChart } from "./svg-charts.js";
 
 function esc(text) {
   return String(text)
@@ -88,6 +89,19 @@ export function renderReports(root) {
         </div>
       </div>
     </section>
+
+    <div class="grid-2">
+      <section class="block" aria-labelledby="rep-donut">
+        <h2 class="section-title" id="rep-donut">Spending share — November</h2>
+        ${categoryDonutChart(cashFlowRows, "Donut chart of November spending share by category", formatMoney(totalSpend))}
+        <p class="chart-caption">The same figures as the table above, as shares. Housing alone is ${formatPercent(totalSpend > 0 ? ((spend.housing || 0) / totalSpend) * 100 : 0)} of the month.</p>
+      </section>
+      <section class="block" aria-labelledby="rep-daily">
+        <h2 class="section-title" id="rep-daily">Spending by day — November</h2>
+        ${dailySpendingChart(dailySpend(month), "Bar chart of spending on each day of November 2026")}
+        <p class="chart-caption">The 1st is the mortgage; the 10th carries the $500 emergency-fund transfer; the 24th is the Thanksgiving shop. Weekends run heavier than weekdays.</p>
+      </section>
+    </div>
 
     <div class="grid-2">
       <section class="block" aria-labelledby="rep-trend">
